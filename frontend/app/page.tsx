@@ -5,7 +5,7 @@ import Diff from "../components/Diff";
 
 export default function Home() {
   return (
-    <div>
+    <div className="flex flex-col gap-4 max-w-7xl mx-auto mt-10">
       <ImportSource />
       <SourceManager />
       <Shadow />
