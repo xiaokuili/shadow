@@ -11,7 +11,7 @@ export default function Home() {
     <div className="flex flex-col gap-4 max-w-7xl mx-auto mt-10">
       <ImportSource />
       <SourceManager selectedId={selectedSource} onSelect={(id) => setSelectedSource(id)} />
-      <Shadow />
+      <Shadow selectedSourceId={selectedSource} />
       <Diff />
     </div>
   )
