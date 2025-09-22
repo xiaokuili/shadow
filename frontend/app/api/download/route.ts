@@ -6,6 +6,7 @@ import fs from 'fs';
 
 const execAsync = promisify(exec);
 
+// 通过 SSE 推送下载进度给前端（/api/download 的 GET）
 const progressClients = new Set<(data: string) => void>();
 
 export function sendProgressToClients(data: string) {
@@ -14,6 +15,7 @@ export function sendProgressToClients(data: string) {
     }
 }
 
+// 建立 SSE 连接，持续推送下载进度
 export async function GET(request: Request) {
     const stream = new ReadableStream({
         start(controller) {
@@ -39,7 +41,7 @@ export async function GET(request: Request) {
     });
 }
 
-// Prefer new 'sources' directory, keep legacy 'downloads' for reading only via /api/sources
+// 下载输出目录：新的 sources（兼容老 downloads 由 /api/sources 读取）
 const SOURCES_DIR = path.join(process.cwd(), 'sources');
 if (!fs.existsSync(SOURCES_DIR)) {
     fs.mkdirSync(SOURCES_DIR, { recursive: true });
@@ -47,6 +49,7 @@ if (!fs.existsSync(SOURCES_DIR)) {
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+// 从 yt-dlp 的输出中解析百分比/速度/ETA
 const parseProgress = (data: string) => {
     const percentMatch = data.match(/(\d+\.?\d*)%/);
     const speedMatch = data.match(/(\d+\.?\d*\s*[KMG]iB\/s)/);
@@ -59,6 +62,7 @@ const parseProgress = (data: string) => {
     };
 };
 
+// 触发下载：视频 + 英文字幕（自动字幕或原字幕），包含重试/忽略错误与字幕回退
 export async function POST(req: Request) {
     try {
         const { url, type } = await req.json();
@@ -69,6 +73,8 @@ export async function POST(req: Request) {
 
         try {
             // 下载视频和自动字幕（仅英文）
+            // - 仅请求 en 系列，避免过多语言
+            // - 增加重试和 sleep，降低 429 概率；-i 忽略部分错误，尽量拿到能拿的资源
             console.log('Starting video and subtitle download...');
             const videoCommand = `yt-dlp "${url}" \
                 --newline --progress \
@@ -116,6 +122,7 @@ export async function POST(req: Request) {
             let files = fs.readdirSync(videoDir);
             console.log('Files in directory (after main run):', files);
 
+            // 目录中：非 .srt/.vtt 视为视频；.srt/.vtt 为字幕
             let videoFile = files.find(f => !f.endsWith('.srt') && !f.endsWith('.vtt'));
             let subtitleFiles = files.filter(f => f.endsWith('.srt') || f.endsWith('.vtt'));
             console.log('Found files (after main run):', { videoFile, subtitleFiles });
@@ -149,6 +156,7 @@ export async function POST(req: Request) {
                 console.log('Found files (after subs-only):', { videoFile, subtitleFiles });
             }
 
+            // 如果没有视频且主进程非 0，判为失败；否则允许字幕缺失
             if (!videoFile) {
                 if (processExitCode !== 0) {
                     throw new Error('视频下载失败');

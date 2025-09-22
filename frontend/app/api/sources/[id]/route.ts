@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
 
+// 单个素材源详情：返回指定 id 目录下的视频与字幕文件列表
 const SOURCES_DIR = path.join(process.cwd(), 'sources');
 const LEGACY_DOWNLOAD_DIR = path.join(process.cwd(), 'downloads');
 
@@ -19,6 +20,7 @@ export async function GET(
 ) {
     try {
         const { id } = params;
+        // 简单校验，避免路径穿越
         if (!id || id.includes('..') || id.includes('/')) {
             return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
         }
@@ -27,9 +29,12 @@ export async function GET(
         if (!dir) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
         const files = fs.readdirSync(dir);
+        // 约定：目录内唯一的视频文件（非字幕）
         const videoFile = files.find((f) => !f.endsWith('.srt') && !f.endsWith('.vtt')) || null;
+        // 字幕文件集合
         const subtitleFiles = files.filter((f) => f.endsWith('.srt') || f.endsWith('.vtt'));
 
+        // directory 为相对项目根目录的路径，方便前端展示
         return NextResponse.json({
             id,
             directory: path.relative(process.cwd(), dir),

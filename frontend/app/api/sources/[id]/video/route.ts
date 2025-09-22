@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
 
+// 流式返回指定源的视频文件，支持 Range 请求（拖动进度条）
 const SOURCES_DIR = path.join(process.cwd(), 'sources');
 const LEGACY_DOWNLOAD_DIR = path.join(process.cwd(), 'downloads');
 
@@ -24,6 +25,7 @@ export async function GET(
         const dir = resolveSourceDir(id);
         if (!dir) return new NextResponse('Not found', { status: 404 });
 
+        // 取该目录中非字幕的文件作为视频
         const files = fs.readdirSync(dir);
         const videoFile = files.find((f) => !f.endsWith('.srt'));
         if (!videoFile) return new NextResponse('Video not found', { status: 404 });
@@ -32,6 +34,7 @@ export async function GET(
         const stat = fs.statSync(filePath);
         const range = req.headers.get('range');
 
+        // 支持 Range: bytes=start-end
         if (range) {
             const parts = range.replace(/bytes=/, '').split('-');
             const start = parseInt(parts[0], 10);
@@ -47,6 +50,7 @@ export async function GET(
             return new NextResponse(file as any, { status: 206, headers });
         }
 
+        // 非 Range 的整文件返回
         const file = fs.createReadStream(filePath);
         const headers = new Headers({
             'Content-Length': String(stat.size),

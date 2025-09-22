@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
 
+// 返回指定源目录下的字幕文件内容（.srt/.vtt）
+// 前端可自行选择其中一条进行解析与展示
 const SOURCES_DIR = path.join(process.cwd(), 'sources');
 const LEGACY_DOWNLOAD_DIR = path.join(process.cwd(), 'downloads');
 
@@ -26,6 +28,7 @@ export async function GET(
         const dir = resolveSourceDir(id);
         if (!dir) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+        // 读取所有 srt/vtt 并把文本内容直接返回
         const files = fs.readdirSync(dir).filter((f) => f.endsWith('.srt') || f.endsWith('.vtt'));
         const contents = files.map((name) => ({ name, content: fs.readFileSync(path.join(dir, name), 'utf-8') }));
 
