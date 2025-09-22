@@ -6,7 +6,6 @@ import fs from 'fs';
 
 const execAsync = promisify(exec);
 
-// 创建一个全局的事件发射器来处理进度更新
 const progressClients = new Set<(data: string) => void>();
 
 export function sendProgressToClients(data: string) {
@@ -15,7 +14,6 @@ export function sendProgressToClients(data: string) {
     }
 }
 
-// SSE 端点
 export async function GET(request: Request) {
     const stream = new ReadableStream({
         start(controller) {
@@ -69,11 +67,15 @@ export async function POST(req: Request) {
         fs.mkdirSync(videoDir, { recursive: true });
 
         try {
-            // 下载视频
-            const videoCommand = `yt-dlp "${url}" --newline --progress --output "${videoDir}/%(title)s.%(ext)s"`;
+            // 下载视频和自动字幕
+            console.log('Starting video and subtitle download...');
+            const videoCommand = `yt-dlp "${url}" --newline --progress --write-auto-sub --write-sub --sub-lang "en.*" --convert-subs srt --output "${videoDir}/%(title)s.%(ext)s" --verbose`;
+            console.log('Command:', videoCommand);
+
             const videoProcess = exec(videoCommand);
 
             videoProcess.stdout?.on('data', (data) => {
+                console.log('Download output:', data);
                 const progress = parseProgress(data.toString());
                 sendProgressToClients(JSON.stringify({
                     type: 'progress',
@@ -85,47 +87,26 @@ export async function POST(req: Request) {
                 }));
             });
 
+            videoProcess.stderr?.on('data', (data) => {
+                console.error('Download error:', data);
+            });
+
             await new Promise((resolve, reject) => {
                 videoProcess.on('close', (code) => {
+                    console.log('Download process finished with code:', code);
                     if (code === 0) resolve(null);
                     else reject(new Error(`Video download failed with code ${code}`));
                 });
             });
 
-            await delay(2000);
-
-            // 下载字幕
-            const subtitleLanguages = ['en'];
-            for (const lang of subtitleLanguages) {
-                try {
-                    const subtitleCommand = `yt-dlp "${url}" --newline --progress --skip-download --write-sub --sub-lang ${lang} --convert-subs srt --output "${videoDir}/%(title)s.%(ext)s"`;
-                    const subtitleProcess = exec(subtitleCommand);
-
-                    subtitleProcess.stdout?.on('data', (data) => {
-                        const progress = parseProgress(data.toString());
-                        sendProgressToClients(JSON.stringify({
-                            type: 'progress',
-                            url,
-                            progress: {
-                                ...progress,
-                                stage: 'subtitle'
-                            }
-                        }));
-                    });
-
-                    await new Promise((resolve) => {
-                        subtitleProcess.on('close', resolve);
-                    });
-
-                    await delay(2000);
-                } catch (subtitleError) {
-                    console.warn(`Failed to download ${lang} subtitles:`, subtitleError);
-                }
-            }
-
+            // 检查下载的文件
+            console.log('Checking downloaded files...');
             const files = fs.readdirSync(videoDir);
+            console.log('Files in directory:', files);
+
             const videoFile = files.find(f => !f.endsWith('.srt'));
             const subtitleFiles = files.filter(f => f.endsWith('.srt'));
+            console.log('Found files:', { videoFile, subtitleFiles });
 
             if (!videoFile) {
                 throw new Error('视频下载失败');
@@ -141,6 +122,8 @@ export async function POST(req: Request) {
             });
 
         } catch (execError: any) {
+            console.error('Execution error:', execError);
+
             if (execError.message.includes('command not found')) {
                 return NextResponse.json({
                     success: false,
