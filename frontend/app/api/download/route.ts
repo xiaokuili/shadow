@@ -39,9 +39,10 @@ export async function GET(request: Request) {
     });
 }
 
-const DOWNLOAD_DIR = path.join(process.cwd(), 'downloads');
-if (!fs.existsSync(DOWNLOAD_DIR)) {
-    fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+// Prefer new 'sources' directory, keep legacy 'downloads' for reading only via /api/sources
+const SOURCES_DIR = path.join(process.cwd(), 'sources');
+if (!fs.existsSync(SOURCES_DIR)) {
+    fs.mkdirSync(SOURCES_DIR, { recursive: true });
 }
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -63,7 +64,7 @@ export async function POST(req: Request) {
         const { url, type } = await req.json();
 
         const timestamp = Date.now();
-        const videoDir = path.join(DOWNLOAD_DIR, `${type}_${timestamp}`);
+        const videoDir = path.join(SOURCES_DIR, `${type}_${timestamp}`);
         fs.mkdirSync(videoDir, { recursive: true });
 
         try {
