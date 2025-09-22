@@ -82,6 +82,8 @@ function parseVtt(vtt: string): Cue[] {
     return cues.sort((a, b) => a.startMs - b.startMs).map((c, i) => ({ ...c, index: i }))
 }
 
+interface ShadowItem { cueIndex: number; attempts: { id: string; createdAt: number; audioPath?: string; notes?: string }[] }
+
 export default function Shadow({ selectedSourceId }: ShadowProps) {
     const videoRef = useRef<HTMLVideoElement | null>(null)
     const listRef = useRef<HTMLDivElement | null>(null)
@@ -92,6 +94,14 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
     const [loading, setLoading] = useState<boolean>(false)
     const [error, setError] = useState<string | null>(null)
 
+    const [items, setItems] = useState<ShadowItem[]>([])
+
+    // Recording state
+    const mediaStreamRef = useRef<MediaStream | null>(null)
+    const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+    const chunksRef = useRef<BlobPart[]>([])
+    const [recordingIndex, setRecordingIndex] = useState<number | null>(null)
+
     useEffect(() => {
         let aborted = false
         const load = async () => {
@@ -99,6 +109,7 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                 setVideoUrl(null)
                 setCues([])
                 setActiveIndex(-1)
+                setItems([])
                 return
             }
             setLoading(true)
@@ -107,7 +118,7 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                 // details
                 const detailRes = await fetch(`/api/sources/${encodeURIComponent(selectedSourceId)}`)
                 if (!detailRes.ok) throw new Error('加载素材失败')
-                const detail = await detailRes.json()
+                await detailRes.json()
 
                 // video url (stream)
                 const vUrl = `/api/sources/${encodeURIComponent(selectedSourceId)}/video`
@@ -136,10 +147,19 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                     }
                 }
 
+                // load shadow items
+                const itemsRes = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/items`)
+                let loadedItems: ShadowItem[] = []
+                if (itemsRes.ok) {
+                    const data = await itemsRes.json()
+                    loadedItems = Array.isArray(data.items) ? data.items : []
+                }
+
                 if (!aborted) {
                     setVideoUrl(vUrl)
                     setCues(parsed)
                     setActiveIndex(parsed.length ? 0 : -1)
+                    setItems(loadedItems)
                 }
             } catch (e) {
                 if (!aborted) setError(e instanceof Error ? e.message : '未知错误')
@@ -187,9 +207,96 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
         const el = videoRef.current
         if (!el || index < 0 || index >= cues.length) return
         el.currentTime = cues[index].startMs / 1000
-        el.play().catch(() => {})
+        el.play().catch(() => { })
         setActiveIndex(index)
     }
+
+    const getAttemptsCount = (index: number) => items.find(i => i.cueIndex === index)?.attempts.length || 0
+
+    const stopRecordingAndUpload = async (index: number) => {
+        const mr = mediaRecorderRef.current
+        if (!mr) return
+        return new Promise<void>((resolve) => {
+            mr.onstop = async () => {
+                try {
+                    const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
+                    chunksRef.current = []
+                    mediaRecorderRef.current = null
+                    // upload
+                    if (!selectedSourceId) return resolve()
+                    const form = new FormData()
+                    form.append('file', blob, 'recording.webm')
+                    const upRes = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/upload`, {
+                        method: 'POST',
+                        body: form
+                    })
+                    if (!upRes.ok) throw new Error('上传失败')
+                    const upData = await upRes.json()
+                    const audioPath: string | undefined = upData.file
+                    const itRes = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/items`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ cueIndex: index, attempt: { audioPath } })
+                    })
+                    if (!itRes.ok) throw new Error('保存记录失败')
+                    const refreshed = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/items`)
+                    const data = await refreshed.json()
+                    setItems(Array.isArray(data.items) ? data.items : [])
+                } catch (e) {
+                    console.error(e)
+                    alert(e instanceof Error ? e.message : '录音上传失败')
+                } finally {
+                    setRecordingIndex(null)
+                    if (mediaStreamRef.current) {
+                        mediaStreamRef.current.getTracks().forEach(t => t.stop())
+                        mediaStreamRef.current = null
+                    }
+                    resolve()
+                }
+            }
+            mr.stop()
+        })
+    }
+
+    const handleRecordClick = async (index: number) => {
+        try {
+            // If recording this index -> stop and upload
+            if (recordingIndex === index) {
+                await stopRecordingAndUpload(index)
+                return
+            }
+            // If recording another index -> stop that first
+            if (recordingIndex !== null) {
+                await stopRecordingAndUpload(recordingIndex)
+            }
+            // Start recording new
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            mediaStreamRef.current = stream
+            const mr = new MediaRecorder(stream, { mimeType: 'audio/webm' })
+            chunksRef.current = []
+            mr.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) chunksRef.current.push(e.data)
+            }
+            mr.start()
+            mediaRecorderRef.current = mr
+            setRecordingIndex(index)
+        } catch (e) {
+            console.error(e)
+            alert('无法开始录音，请检查浏览器权限')
+        }
+    }
+
+    useEffect(() => {
+        return () => {
+            // Cleanup on unmount
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+                mediaRecorderRef.current.stop()
+            }
+            if (mediaStreamRef.current) {
+                mediaStreamRef.current.getTracks().forEach(t => t.stop())
+            }
+        }
+    }, [])
 
     return (
         <div className="p-4 border rounded-lg shadow-sm">
@@ -212,15 +319,24 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                         )}
                         <div>
                             {cues.map((c, i) => (
-                                <button
-                                    key={c.id}
-                                    data-cue={i}
-                                    onClick={() => handleClickCue(i)}
-                                    className={`w-full text-left px-3 py-2 border-b hover:bg-gray-50 ${i === activeIndex ? 'bg-blue-50' : ''}`}
-                                >
-                                    <div className="text-xs text-gray-500">{formatTime(c.startMs)} — {formatTime(c.endMs)}</div>
-                                    <div className="whitespace-pre-wrap">{c.text}</div>
-                                </button>
+                                <div key={c.id} data-cue={i} className={`px-3 py-2 border-b ${i === activeIndex ? 'bg-blue-50' : ''}`}>
+                                    <button
+                                        onClick={() => handleClickCue(i)}
+                                        className="w-full text-left hover:bg-gray-50 rounded"
+                                    >
+                                        <div className="text-xs text-gray-500">{formatTime(c.startMs)} — {formatTime(c.endMs)}</div>
+                                        <div className="whitespace-pre-wrap">{c.text}</div>
+                                    </button>
+                                    <div className="mt-2 flex items-center gap-2">
+                                        <button
+                                            onClick={() => handleRecordClick(i)}
+                                            className={`px-2 py-1 text-xs rounded ${recordingIndex === i ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'}`}
+                                        >
+                                            {recordingIndex === i ? '停止并上传' : '开始录音并上传'}
+                                        </button>
+                                        <span className="ml-auto text-xs text-gray-500">已跟读 {getAttemptsCount(i)} 次</span>
+                                    </div>
+                                </div>
                             ))}
                         </div>
                     </div>
