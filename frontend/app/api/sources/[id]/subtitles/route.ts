@@ -26,7 +26,7 @@ export async function GET(
         const dir = resolveSourceDir(id);
         if (!dir) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-        const files = fs.readdirSync(dir).filter((f) => f.endsWith('.srt'));
+        const files = fs.readdirSync(dir).filter((f) => f.endsWith('.srt') || f.endsWith('.vtt'));
         const contents = files.map((name) => ({ name, content: fs.readFileSync(path.join(dir, name), 'utf-8') }));
 
         return NextResponse.json({ files: contents });

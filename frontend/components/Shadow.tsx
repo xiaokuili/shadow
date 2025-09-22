@@ -45,6 +45,43 @@ function parseSrt(srt: string): Cue[] {
     return cues.sort((a, b) => a.startMs - b.startMs).map((c, i) => ({ ...c, index: i }))
 }
 
+function parseVtt(vtt: string): Cue[] {
+    // Basic WEBVTT parser: supports timestamps like 00:00:12.345 --> 00:00:15.000
+    const content = vtt.replace(/\r/g, '').replace(/^WEBVTT.*\n+/, '')
+    const blocks = content.split(/\n\n+/)
+    const cues: Cue[] = []
+    let ordinal = 0
+    for (const block of blocks) {
+        const lines = block.split('\n').filter(Boolean)
+        if (lines.length === 0) continue
+        let i = 0
+        // optional numeric index line
+        if (/^\d+$/.test(lines[0])) {
+            i = 1
+        }
+        if (i >= lines.length) continue
+        const timeLine = lines[i]
+        const tm = timeLine.match(/(\d{2}:\d{2}:\d{2}\.\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})/)
+        if (!tm) continue
+        const parseVttTime = (t: string) => {
+            const m = t.match(/(\d{2}):(\d{2}):(\d{2})\.(\d{3})/)
+            if (!m) return 0
+            const [, hh, mm, ss, ms] = m
+            return (
+                parseInt(hh, 10) * 3600000 +
+                parseInt(mm, 10) * 60000 +
+                parseInt(ss, 10) * 1000 +
+                parseInt(ms, 10)
+            )
+        }
+        const startMs = parseVttTime(tm[1])
+        const endMs = parseVttTime(tm[2])
+        const text = lines.slice(i + 1).join('\n')
+        cues.push({ id: `${++ordinal}-${startMs}`, index: ordinal, startMs, endMs, text })
+    }
+    return cues.sort((a, b) => a.startMs - b.startMs).map((c, i) => ({ ...c, index: i }))
+}
+
 export default function Shadow({ selectedSourceId }: ShadowProps) {
     const videoRef = useRef<HTMLVideoElement | null>(null)
     const listRef = useRef<HTMLDivElement | null>(null)
@@ -79,8 +116,24 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                 let parsed: Cue[] = []
                 if (subRes.ok) {
                     const subData = await subRes.json()
-                    const best = (subData.files || []).find((f: any) => /\.en(\.|-|$)/i.test(f.name)) || (subData.files || [])[0]
-                    if (best?.content) parsed = parseSrt(best.content)
+                    const files: Array<{ name: string; content: string }> = subData.files || []
+                    // Prefer English, then SRT over VTT
+                    const rank = (f: { name: string }) => {
+                        const name = f.name.toLowerCase()
+                        const enScore = /(^|[.-_])en([.-_]|\.|$)/.test(name) ? 10 : 0
+                        const srtScore = name.endsWith('.srt') ? 5 : 0
+                        const vttScore = name.endsWith('.vtt') ? 3 : 0
+                        return enScore + srtScore + vttScore
+                    }
+                    files.sort((a, b) => rank(b) - rank(a))
+                    const best = files[0]
+                    if (best?.content) {
+                        if (best.name.toLowerCase().endsWith('.vtt') || /^WEBVTT/m.test(best.content)) {
+                            parsed = parseVtt(best.content)
+                        } else {
+                            parsed = parseSrt(best.content)
+                        }
+                    }
                 }
 
                 if (!aborted) {
@@ -134,7 +187,7 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
         const el = videoRef.current
         if (!el || index < 0 || index >= cues.length) return
         el.currentTime = cues[index].startMs / 1000
-        el.play().catch(() => { })
+        el.play().catch(() => {})
         setActiveIndex(index)
     }
 

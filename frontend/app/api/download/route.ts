@@ -68,9 +68,19 @@ export async function POST(req: Request) {
         fs.mkdirSync(videoDir, { recursive: true });
 
         try {
-            // 下载视频和自动字幕
+            // 下载视频和自动字幕（仅英文）
             console.log('Starting video and subtitle download...');
-            const videoCommand = `yt-dlp "${url}" --newline --progress --write-auto-sub --write-sub --sub-lang "en.*" --convert-subs srt --output "${videoDir}/%(title)s.%(ext)s" --verbose`;
+            const videoCommand = `yt-dlp "${url}" \
+                --newline --progress \
+                --write-auto-subs --write-subs \
+                --sub-langs "en,en-US,en-GB" \
+                --sub-format "srt/best" \
+                --convert-subs srt \
+                --retries 3 --extractor-retries 3 --retry-sleep 2 \
+                --sleep-requests 1 --sleep-interval 1 --max-sleep-interval 3 \
+                -i \
+                --output "${videoDir}/%(title)s.%(ext)s" \
+                --verbose`;
             console.log('Command:', videoCommand);
 
             const videoProcess = exec(videoCommand);
@@ -92,25 +102,57 @@ export async function POST(req: Request) {
                 console.error('Download error:', data);
             });
 
-            await new Promise((resolve, reject) => {
+            let processExitCode: number | null = null;
+            await new Promise((resolve) => {
                 videoProcess.on('close', (code) => {
                     console.log('Download process finished with code:', code);
-                    if (code === 0) resolve(null);
-                    else reject(new Error(`Video download failed with code ${code}`));
+                    processExitCode = code;
+                    resolve(null);
                 });
             });
 
             // 检查下载的文件
             console.log('Checking downloaded files...');
-            const files = fs.readdirSync(videoDir);
-            console.log('Files in directory:', files);
+            let files = fs.readdirSync(videoDir);
+            console.log('Files in directory (after main run):', files);
 
-            const videoFile = files.find(f => !f.endsWith('.srt'));
-            const subtitleFiles = files.filter(f => f.endsWith('.srt'));
-            console.log('Found files:', { videoFile, subtitleFiles });
+            let videoFile = files.find(f => !f.endsWith('.srt') && !f.endsWith('.vtt'));
+            let subtitleFiles = files.filter(f => f.endsWith('.srt') || f.endsWith('.vtt'));
+            console.log('Found files (after main run):', { videoFile, subtitleFiles });
+
+            // 如果没有字幕，尝试二次仅字幕下载作为回退（仅英文）
+            if (!subtitleFiles.length) {
+                console.log('No subtitles found. Attempting subtitles-only download...');
+                const subOnlyCmd = `yt-dlp "${url}" \
+                    --skip-download \
+                    --write-auto-subs --write-subs \
+                    --sub-langs "en,en-US,en-GB" \
+                    --sub-format "srt/best" \
+                    --convert-subs srt \
+                    --retries 3 --extractor-retries 3 --retry-sleep 2 \
+                    --sleep-requests 1 --sleep-interval 1 --max-sleep-interval 3 \
+                    -i \
+                    --output "${videoDir}/%(title)s.%(ext)s" \
+                    --verbose`;
+                console.log('Sub-only Command:', subOnlyCmd);
+                await new Promise((resolve) => {
+                    const p = exec(subOnlyCmd);
+                    p.stdout?.on('data', (d) => console.log('Subs-only output:', d));
+                    p.stderr?.on('data', (d) => console.error('Subs-only error:', d));
+                    p.on('close', () => resolve(null));
+                });
+
+                files = fs.readdirSync(videoDir);
+                console.log('Files in directory (after subs-only):', files);
+                videoFile = files.find(f => !f.endsWith('.srt') && !f.endsWith('.vtt'));
+                subtitleFiles = files.filter(f => f.endsWith('.srt') || f.endsWith('.vtt'));
+                console.log('Found files (after subs-only):', { videoFile, subtitleFiles });
+            }
 
             if (!videoFile) {
-                throw new Error('视频下载失败');
+                if (processExitCode !== 0) {
+                    throw new Error('视频下载失败');
+                }
             }
 
             return NextResponse.json({

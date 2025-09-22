@@ -27,8 +27,8 @@ export async function GET(
         if (!dir) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
         const files = fs.readdirSync(dir);
-        const videoFile = files.find((f) => !f.endsWith('.srt')) || null;
-        const subtitleFiles = files.filter((f) => f.endsWith('.srt'));
+        const videoFile = files.find((f) => !f.endsWith('.srt') && !f.endsWith('.vtt')) || null;
+        const subtitleFiles = files.filter((f) => f.endsWith('.srt') || f.endsWith('.vtt'));
 
         return NextResponse.json({
             id,
