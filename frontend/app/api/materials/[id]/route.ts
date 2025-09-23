@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
+import { db } from '@/db';
+import { materials as materialsTable } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 
 // material 详情（含 videoFile, transcriptFiles）
 const SOURCES_DIR = path.join(process.cwd(), 'sources');
@@ -21,6 +24,25 @@ export async function GET(
     try {
         const { id } = await ctx.params;
         if (!id || id.includes('..') || id.includes('/')) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
+
+        // Try DB first
+        try {
+            const rows = await db.select().from(materialsTable).where(eq(materialsTable.id, id));
+            if (rows.length > 0) {
+                const r = rows[0];
+                const transcriptFiles = r.transcriptFiles ? JSON.parse(r.transcriptFiles) : [];
+                return NextResponse.json({
+                    id: r.id,
+                    directory: r.directory,
+                    videoFile: r.videoFile,
+                    transcriptFiles,
+                    transcripts: transcriptFiles.map((name: string) => ({ name, content: '' })),
+                });
+            }
+        } catch (e) {
+            // fall through to FS
+        }
+
         const dir = resolveDir(id);
         if (!dir) return NextResponse.json({ error: 'Not found' }, { status: 404 });
         const files = fs.readdirSync(dir);

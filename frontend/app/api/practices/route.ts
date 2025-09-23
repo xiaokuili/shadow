@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
+import { db } from '@/db';
+import { practices as practicesTable } from '@/db/schema';
+import { and, eq } from 'drizzle-orm';
 
 // practices 简化版：将现有 shadow items（按 materialId 存在文件里）映射为 practice 视图
 
@@ -20,13 +23,28 @@ export async function GET(req: Request) {
         const { searchParams } = new URL(req.url);
         const materialId = searchParams.get('materialId');
         if (!materialId) return NextResponse.json({ items: [] });
+        // Prefer DB
+        const rows = await db.select().from(practicesTable).where(eq(practicesTable.materialId, materialId));
+        if (rows.length > 0) {
+            const items = rows.map((r) => ({
+                id: r.id,
+                materialId: r.materialId,
+                sentenceIndex: r.sentenceIndex,
+                readings: r.readings ? JSON.parse(r.readings) : [],
+                createdAt: r.createdAt,
+                updatedAt: r.updatedAt,
+            }));
+            return NextResponse.json({ items });
+        }
+
+        // Fallback legacy file
         const dir = resolveDir(materialId);
         if (!dir) return NextResponse.json({ items: [] });
         const itemsPath = path.join(dir, 'shadow', 'items.json');
         if (!fs.existsSync(itemsPath)) return NextResponse.json({ items: [] });
         const raw = fs.readFileSync(itemsPath, 'utf-8');
         const data = JSON.parse(raw) as { items: { cueIndex: number; attempts: { id: string; createdAt: number; audioPath?: string; notes?: string }[] }[] };
-        const items = (data.items || []).map((it, idx) => ({
+        const items = (data.items || []).map((it) => ({
             id: `${materialId}-${it.cueIndex}`,
             materialId,
             sentenceIndex: it.cueIndex,
@@ -47,20 +65,20 @@ export async function POST(req: Request) {
         if (!materialId || typeof sentenceIndex !== 'number') {
             return NextResponse.json({ error: 'materialId & sentenceIndex required' }, { status: 400 });
         }
-        const dir = resolveDir(materialId);
-        if (!dir) return NextResponse.json({ error: 'material not found' }, { status: 404 });
-        const shadowDir = path.join(dir, 'shadow');
-        fs.mkdirSync(shadowDir, { recursive: true });
-        const itemsPath = path.join(shadowDir, 'items.json');
-        let data: { items: { cueIndex: number; attempts: { id: string; createdAt: number; audioPath?: string; notes?: string }[] }[] } = { items: [] };
-        if (fs.existsSync(itemsPath)) {
-            try { data = JSON.parse(fs.readFileSync(itemsPath, 'utf-8')); } catch { data = { items: [] }; }
+        // Upsert into DB
+        const id = `${materialId}-${sentenceIndex}`;
+        const now = Date.now();
+        const existing = await db.select().from(practicesTable).where(eq(practicesTable.id, id));
+        if (existing.length === 0) {
+            const readings = JSON.stringify(audioUrl ? [{ id: String(now), createdAt: now, audioUrl, notes }] : []);
+            await db.insert(practicesTable).values({ id, materialId, sentenceIndex, readings, createdAt: now, updatedAt: now });
+        } else {
+            const prev = existing[0];
+            const arr = prev.readings ? JSON.parse(prev.readings) : [];
+            if (audioUrl) arr.push({ id: String(now), createdAt: now, audioUrl, notes });
+            await db.update(practicesTable).set({ readings: JSON.stringify(arr), updatedAt: now }).where(eq(practicesTable.id, id));
         }
-        let item = data.items.find(i => i.cueIndex === sentenceIndex);
-        if (!item) { item = { cueIndex: sentenceIndex, attempts: [] }; data.items.push(item); }
-        item.attempts.push({ id: `${Date.now()}`, createdAt: Date.now(), audioPath: audioUrl, notes });
-        fs.writeFileSync(itemsPath, JSON.stringify(data, null, 2), 'utf-8');
-        return NextResponse.json({ success: true });
+        return NextResponse.json({ success: true, id });
     } catch (error) {
         return NextResponse.json({ error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
     }

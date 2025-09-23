@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
+import { db } from '@/db';
+import { materials as materialsTable } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 
 // materials 列表（学习素材）。兼容 sources+downloads 目录结构
 const SOURCES_DIR = path.join(process.cwd(), 'sources');
@@ -55,6 +58,20 @@ function readDirItems(root: string): MaterialItem[] {
 
 export async function GET() {
     try {
+        // Prefer DB if has rows, else fallback to scanning directories
+        const rows = await db.select().from(materialsTable);
+        if (rows.length > 0) {
+            const items = rows.map((r) => ({
+                id: r.id,
+                type: (r.type as any) || 'unknown',
+                timestamp: null,
+                directory: r.directory,
+                videoFile: r.videoFile || undefined,
+                transcriptFiles: r.transcriptFiles ? JSON.parse(r.transcriptFiles) : [],
+            }));
+            return NextResponse.json({ items });
+        }
+
         const combined = [...readDirItems(SOURCES_DIR), ...readDirItems(LEGACY_DOWNLOAD_DIR)];
         combined.sort((a, b) => {
             if (a.timestamp && b.timestamp) return b.timestamp - a.timestamp;
