@@ -91,21 +91,27 @@ export async function POST(req: Request) {
 
             const videoProcess = exec(videoCommand);
 
+            const forward = (chunk: any) => {
+                const str = chunk?.toString?.() ?? '';
+                const progress = parseProgress(str);
+                if (progress.percentage > 0) {
+                    sendProgressToClients(JSON.stringify({
+                        type: 'progress',
+                        url,
+                        progress: { ...progress, stage: 'video' }
+                    }));
+                }
+            };
+
             videoProcess.stdout?.on('data', (data) => {
                 console.log('Download output:', data);
-                const progress = parseProgress(data.toString());
-                sendProgressToClients(JSON.stringify({
-                    type: 'progress',
-                    url,
-                    progress: {
-                        ...progress,
-                        stage: 'video'
-                    }
-                }));
+                forward(data);
             });
 
             videoProcess.stderr?.on('data', (data) => {
                 console.error('Download error:', data);
+                // yt-dlp 的进度常在 stderr 输出，这里同样尝试解析
+                forward(data);
             });
 
             let processExitCode: number | null = null;

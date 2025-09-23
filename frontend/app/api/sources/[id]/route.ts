@@ -16,10 +16,10 @@ function resolveSourceDir(id: string): string | null {
 
 export async function GET(
     _req: Request,
-    { params }: { params: { id: string } }
+    ctx: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { id } = params;
+        const { id } = await ctx.params;
         // 简单校验，避免路径穿越
         if (!id || id.includes('..') || id.includes('/')) {
             return NextResponse.json({ error: 'Invalid id' }, { status: 400 });

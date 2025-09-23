@@ -17,10 +17,10 @@ function resolveSourceDir(id: string): string | null {
 
 export async function GET(
     _req: Request,
-    { params }: { params: { id: string, file: string } }
+    ctx: { params: Promise<{ id: string, file: string }> }
 ) {
     try {
-        const { id, file } = params;
+        const { id, file } = await ctx.params;
         if (!id || id.includes('..') || id.includes('/') || !file || file.includes('..') || file.includes('/')) {
             return new NextResponse('Invalid path', { status: 400 });
         }

@@ -18,10 +18,10 @@ function resolveSourceDir(id: string): string | null {
 
 export async function POST(
     req: Request,
-    { params }: { params: { id: string } }
+    ctx: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { id } = params;
+        const { id } = await ctx.params;
         if (!id || id.includes('..') || id.includes('/')) {
             return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
         }

@@ -40,10 +40,10 @@ interface ShadowItemsFile {
 
 export async function GET(
     _req: Request,
-    { params }: { params: { id: string } }
+    ctx: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { id } = params;
+        const { id } = await ctx.params;
         if (!id || id.includes('..') || id.includes('/')) {
             return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
         }
@@ -65,10 +65,10 @@ export async function GET(
 
 export async function POST(
     req: Request,
-    { params }: { params: { id: string } }
+    ctx: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { id } = params;
+        const { id } = await ctx.params;
         if (!id || id.includes('..') || id.includes('/')) {
             return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
         }
