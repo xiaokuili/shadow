@@ -8,13 +8,13 @@ import { useState } from "react";
 
 
 export default function Home() {
-  const [selectedSource, setSelectedSource] = useState<string | null>(null);
+  const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4 max-w-7xl mx-auto mt-10">
       <ImportSource />
-      <SourceManager selectedId={selectedSource} onSelect={(id) => setSelectedSource(id)} />
-      <Shadow selectedSourceId={selectedSource} />
+      <SourceManager selectedId={selectedMaterialId} onSelect={(id) => setSelectedMaterialId(id)} />
+      <Shadow selectedSourceId={selectedMaterialId} />
       <Diff />
     </div>
   )

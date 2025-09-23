@@ -1,21 +1,21 @@
 import React, { useEffect, useState } from 'react'
 
-interface DownloadItem {
+interface MaterialItem {
     id: string
     type: 'youtube' | 'bilibili' | 'unknown'
     timestamp: number | null
     directory: string
     videoFile?: string
-    subtitleFiles?: string[]
+    transcriptFiles?: string[]
 }
 
 interface SourceManagerProps {
     selectedId?: string | null
-    onSelect?: (id: string | null, item?: DownloadItem) => void
+    onSelect?: (id: string | null, item?: MaterialItem) => void
 }
 
 export default function SourceManager({ selectedId = null, onSelect }: SourceManagerProps) {
-    const [items, setItems] = useState<DownloadItem[]>([])
+    const [items, setItems] = useState<MaterialItem[]>([])
     const [loading, setLoading] = useState<boolean>(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -25,7 +25,7 @@ export default function SourceManager({ selectedId = null, onSelect }: SourceMan
             setLoading(true)
             setError(null)
             try {
-                const res = await fetch('/api/sources', { cache: 'no-store' })
+                const res = await fetch('/api/materials', { cache: 'no-store' })
                 if (!res.ok) throw new Error(`加载失败: ${res.status}`)
                 const data = await res.json()
                 if (!cancelled) setItems(data.items || [])
@@ -43,20 +43,20 @@ export default function SourceManager({ selectedId = null, onSelect }: SourceMan
         }
     }, [])
 
-    const handleSelect = (item: DownloadItem) => {
+    const handleSelect = (item: MaterialItem) => {
         if (onSelect) onSelect(item.id === selectedId ? null : item.id, item)
     }
 
     return (
         <div className="p-4 border rounded-lg shadow-sm">
             <div className="flex items-center justify-between mb-3">
-                <h2 className="text-xl font-semibold">素材/源 列表</h2>
+                <h2 className="text-xl font-semibold">学习素材</h2>
                 <button
                     className="text-sm text-blue-600 hover:underline"
                     onClick={async () => {
                         setLoading(true)
                         try {
-                            const res = await fetch('/api/sources', { cache: 'no-store' })
+                            const res = await fetch('/api/materials', { cache: 'no-store' })
                             const data = await res.json()
                             setItems(data.items || [])
                         } finally {
@@ -91,8 +91,8 @@ export default function SourceManager({ selectedId = null, onSelect }: SourceMan
                                 )}
                             </div>
                             <div className="text-sm truncate text-gray-800 mt-1">{item.videoFile || item.id}</div>
-                            {item.subtitleFiles && item.subtitleFiles.length > 0 && (
-                                <div className="text-xs text-gray-500 truncate">字幕: {item.subtitleFiles.join(', ')}</div>
+                            {item.transcriptFiles && item.transcriptFiles.length > 0 && (
+                                <div className="text-xs text-gray-500 truncate">文本: {item.transcriptFiles.join(', ')}</div>
                             )}
                             <div className="text-xs text-gray-400 truncate">目录: {item.directory}</div>
                         </div>

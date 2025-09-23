@@ -7,7 +7,7 @@ interface VideoSource {
     status: 'pending' | 'downloading' | 'completed' | 'error';
     error?: string;
     videoFile?: string;
-    subtitleFiles?: string[];
+    transcriptFiles?: string[];
     directory?: string;
     progress?: {
         percentage: number;
@@ -23,7 +23,7 @@ export default function ImportSource() {
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        const eventSource = new EventSource('/api/download');
+        const eventSource = new EventSource('/api/downloads');
 
         eventSource.onmessage = (event) => {
             const data = JSON.parse(event.data);
@@ -51,7 +51,7 @@ export default function ImportSource() {
     }, []);
 
     const validateUrl = (url: string): { isValid: boolean; type?: 'youtube' | 'bilibili' } => {
-        const youtubeRegex = /^(https?:\/\/)?(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[\w-]+/;
+        const youtubeRegex = /^(https?:\/\/)?(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)\w+/;
         const bilibiliRegex = /^(https?:\/\/)?(www\.)?(bilibili\.com\/video\/)(av\d+|BV[\w-]+)/;
 
         if (youtubeRegex.test(url)) {
@@ -69,12 +69,12 @@ export default function ImportSource() {
 
         const validation = validateUrl(url);
         if (!validation.isValid || !validation.type) {
-            setError('请输入有效的 YouTube 或 Bilibili 链接');
+            setError('请输入有效的素材链接（YouTube 或 Bilibili）');
             return;
         }
 
         if (sources.some(source => source.url === url)) {
-            setError('该视频已经在列表中');
+            setError('该素材已在列表中');
             return;
         }
 
@@ -88,7 +88,7 @@ export default function ImportSource() {
         setUrl('');
 
         try {
-            const response = await fetch('/api/download', {
+            const response = await fetch('/api/downloads', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url, type: validation.type })
@@ -111,7 +111,7 @@ export default function ImportSource() {
                             ...source,
                             status: 'completed',
                             videoFile: result.data.video,
-                            subtitleFiles: result.data.subtitles,
+                            transcriptFiles: result.data.subtitles,
                             directory: result.data.directory
                         }
                         : source
@@ -131,7 +131,7 @@ export default function ImportSource() {
 
     return (
         <div className="p-4 border rounded-lg shadow-sm">
-            <h2 className="text-xl font-semibold mb-4">导入视频源</h2>
+            <h2 className="text-xl font-semibold mb-4">添加学习素材</h2>
 
             <form onSubmit={handleSubmit} className="mb-4">
                 <div className="flex gap-2">
@@ -139,14 +139,14 @@ export default function ImportSource() {
                         type="text"
                         value={url}
                         onChange={(e) => setUrl(e.target.value)}
-                        placeholder="输入 YouTube 或 Bilibili 视频链接"
+                        placeholder="输入素材链接（YouTube/Bilibili）"
                         className="flex-1 px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <button
                         type="submit"
                         className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
-                        导入
+                        添加
                     </button>
                 </div>
                 {error && (
@@ -156,10 +156,7 @@ export default function ImportSource() {
 
             <div className="space-y-2">
                 {sources.map((source, index) => (
-                    <div
-                        key={index}
-                        className="p-3 border rounded flex items-center justify-between"
-                    >
+                    <div key={index} className="p-3 border rounded flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <span className={`text-sm ${source.type === 'youtube' ? 'text-red-500' : 'text-blue-500'}`}>
                                 {source.type === 'youtube' ? 'YouTube' : 'Bilibili'}
@@ -167,11 +164,7 @@ export default function ImportSource() {
                             <span className="text-sm truncate max-w-md">{source.url}</span>
                         </div>
                         <div className="flex flex-col items-end gap-1">
-                            <span className={`text-sm ${source.status === 'completed' ? 'text-green-500' :
-                                source.status === 'error' ? 'text-red-500' :
-                                    source.status === 'downloading' ? 'text-blue-500' :
-                                        'text-gray-500'
-                                }`}>
+                            <span className={`text-sm ${source.status === 'completed' ? 'text-green-500' : source.status === 'error' ? 'text-red-500' : source.status === 'downloading' ? 'text-blue-500' : 'text-gray-500'}`}>
                                 {source.status === 'pending' && '等待中'}
                                 {source.status === 'downloading' && source.progress && (
                                     <div className="flex flex-col items-end">
@@ -193,7 +186,7 @@ export default function ImportSource() {
                             {source.status === 'completed' && (
                                 <div className="text-xs text-gray-500">
                                     <div>视频: {source.videoFile}</div>
-                                    <div>字幕: {source.subtitleFiles?.join(', ')}</div>
+                                    <div>文本: {source.transcriptFiles?.join(', ')}</div>
                                 </div>
                             )}
                         </div>

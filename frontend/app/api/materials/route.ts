@@ -2,22 +2,20 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
 
-// 列出所有素材源（sources 目录 + 兼容的 downloads 目录）
-// 每个源对应一个目录：例如 youtube_1690000000000
-// 返回内容包括：id、类型、时间戳、目录、视频文件名、字幕文件名列表
+// materials 列表（学习素材）。兼容 sources+downloads 目录结构
 const SOURCES_DIR = path.join(process.cwd(), 'sources');
 const LEGACY_DOWNLOAD_DIR = path.join(process.cwd(), 'downloads');
 
-interface SourceItem {
+interface MaterialItem {
     id: string;
     type: 'youtube' | 'bilibili' | 'unknown';
     timestamp: number | null;
     directory: string;
     videoFile?: string;
-    subtitleFiles?: string[];
+    transcriptFiles?: string[];
 }
 
-function readDirItems(root: string): SourceItem[] {
+function readDirItems(root: string): MaterialItem[] {
     if (!fs.existsSync(root)) return [];
     const directories = fs
         .readdirSync(root, { withFileTypes: true })
@@ -27,13 +25,10 @@ function readDirItems(root: string): SourceItem[] {
     return directories.map((dir) => {
         const absDir = path.join(root, dir);
         const files = fs.readdirSync(absDir);
-        // 约定：目录内唯一的视频文件（非 .srt/.vtt）
         const videoFile = files.find((f) => !f.endsWith('.srt') && !f.endsWith('.vtt'));
-        // 可存在多条字幕
-        const subtitleFiles = files.filter((f) => f.endsWith('.srt') || f.endsWith('.vtt'));
+        const transcriptFiles = files.filter((f) => f.endsWith('.srt') || f.endsWith('.vtt'));
 
-        // 从目录名中解析类型与时间戳：<type>_<timestamp>
-        let type: SourceItem['type'] = 'unknown';
+        let type: MaterialItem['type'] = 'unknown';
         let timestamp: number | null = null;
         const parts = dir.split('_');
         if (parts.length >= 2) {
@@ -53,16 +48,14 @@ function readDirItems(root: string): SourceItem[] {
             timestamp,
             directory: path.relative(process.cwd(), absDir),
             videoFile,
-            subtitleFiles,
+            transcriptFiles,
         };
     });
 }
 
 export async function GET() {
     try {
-        // 合并 sources 与 legacy downloads 的结果
         const combined = [...readDirItems(SOURCES_DIR), ...readDirItems(LEGACY_DOWNLOAD_DIR)];
-        // 按时间戳倒序排列（没有时间戳的排在后面）
         combined.sort((a, b) => {
             if (a.timestamp && b.timestamp) return b.timestamp - a.timestamp;
             if (a.timestamp) return -1;
@@ -71,10 +64,7 @@ export async function GET() {
         });
         return NextResponse.json({ items: combined });
     } catch (error) {
-        return NextResponse.json(
-            { error: error instanceof Error ? error.message : 'Unknown error' },
-            { status: 500 }
-        );
+        return NextResponse.json({ error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
     }
 }
 

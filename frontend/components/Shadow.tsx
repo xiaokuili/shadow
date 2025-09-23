@@ -13,7 +13,6 @@ interface ShadowProps {
 }
 
 function parseTimeToMs(time: string): number {
-    // 00:00:12,345 -> ms
     const m = time.match(/(\d{2}):(\d{2}):(\d{2}),(\d{3})/)
     if (!m) return 0
     const [, hh, mm, ss, ms] = m
@@ -46,7 +45,6 @@ function parseSrt(srt: string): Cue[] {
 }
 
 function parseVtt(vtt: string): Cue[] {
-    // Basic WEBVTT parser: supports timestamps like 00:00:12.345 --> 00:00:15.000
     const content = vtt.replace(/\r/g, '').replace(/^WEBVTT.*\n+/, '')
     const blocks = content.split(/\n\n+/)
     const cues: Cue[] = []
@@ -55,7 +53,6 @@ function parseVtt(vtt: string): Cue[] {
         const lines = block.split('\n').filter(Boolean)
         if (lines.length === 0) continue
         let i = 0
-        // optional numeric index line
         if (/^\d+$/.test(lines[0])) {
             i = 1
         }
@@ -82,7 +79,7 @@ function parseVtt(vtt: string): Cue[] {
     return cues.sort((a, b) => a.startMs - b.startMs).map((c, i) => ({ ...c, index: i }))
 }
 
-interface ShadowItem { cueIndex: number; attempts: { id: string; createdAt: number; audioPath?: string; notes?: string }[] }
+interface PracticeItem { id: string; materialId: string; sentenceIndex: number; readings: { id: string; createdAt: number; audioUrl?: string; notes?: string }[] }
 
 export default function Shadow({ selectedSourceId }: ShadowProps) {
     const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -94,7 +91,7 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
     const [loading, setLoading] = useState<boolean>(false)
     const [error, setError] = useState<string | null>(null)
 
-    const [items, setItems] = useState<ShadowItem[]>([])
+    const [practices, setPractices] = useState<PracticeItem[]>([])
 
     // Recording state
     const mediaStreamRef = useRef<MediaStream | null>(null)
@@ -109,26 +106,23 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                 setVideoUrl(null)
                 setCues([])
                 setActiveIndex(-1)
-                setItems([])
+                setPractices([])
                 return
             }
             setLoading(true)
             setError(null)
             try {
-                // details
-                const detailRes = await fetch(`/api/sources/${encodeURIComponent(selectedSourceId)}`)
+                // material detail with transcripts content
+                const detailRes = await fetch(`/api/materials/${encodeURIComponent(selectedSourceId)}`)
                 if (!detailRes.ok) throw new Error('加载素材失败')
-                await detailRes.json()
+                const detail = await detailRes.json()
 
-                // video url (stream)
-                const vUrl = `/api/sources/${encodeURIComponent(selectedSourceId)}/video`
-                // subtitles
-                const subRes = await fetch(`/api/sources/${encodeURIComponent(selectedSourceId)}/subtitles`)
+                const vUrl = `/api/materials/${encodeURIComponent(selectedSourceId)}/video`
+
+                // parse transcripts
                 let parsed: Cue[] = []
-                if (subRes.ok) {
-                    const subData = await subRes.json()
-                    const files: Array<{ name: string; content: string }> = subData.files || []
-                    // Prefer English, then SRT over VTT
+                const transcripts: Array<{ name: string; content: string }> = detail.transcripts || []
+                if (transcripts.length) {
                     const rank = (f: { name: string }) => {
                         const name = f.name.toLowerCase()
                         const enScore = /(^|[.-_])en([.-_]|\.|$)/.test(name) ? 10 : 0
@@ -136,8 +130,8 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                         const vttScore = name.endsWith('.vtt') ? 3 : 0
                         return enScore + srtScore + vttScore
                     }
-                    files.sort((a, b) => rank(b) - rank(a))
-                    const best = files[0]
+                    transcripts.sort((a, b) => rank(b) - rank(a))
+                    const best = transcripts[0]
                     if (best?.content) {
                         if (best.name.toLowerCase().endsWith('.vtt') || /^WEBVTT/m.test(best.content)) {
                             parsed = parseVtt(best.content)
@@ -147,19 +141,19 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                     }
                 }
 
-                // load shadow items
-                const itemsRes = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/items`)
-                let loadedItems: ShadowItem[] = []
-                if (itemsRes.ok) {
-                    const data = await itemsRes.json()
-                    loadedItems = Array.isArray(data.items) ? data.items : []
+                // load practices
+                const pRes = await fetch(`/api/practices?materialId=${encodeURIComponent(selectedSourceId)}`)
+                let loadedPractices: PracticeItem[] = []
+                if (pRes.ok) {
+                    const data = await pRes.json()
+                    loadedPractices = Array.isArray(data.items) ? data.items : []
                 }
 
                 if (!aborted) {
                     setVideoUrl(vUrl)
                     setCues(parsed)
                     setActiveIndex(parsed.length ? 0 : -1)
-                    setItems(loadedItems)
+                    setPractices(loadedPractices)
                 }
             } catch (e) {
                 if (!aborted) setError(e instanceof Error ? e.message : '未知错误')
@@ -171,13 +165,11 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
         return () => { aborted = true }
     }, [selectedSourceId])
 
-    // timeupdate -> active cue
     useEffect(() => {
         const el = videoRef.current
         if (!el || cues.length === 0) return
         const onTime = () => {
             const t = Math.floor(el.currentTime * 1000)
-            // binary search can be added later; linear is fine for MVP
             let idx = activeIndex
             if (idx < 0 || idx >= cues.length || t < cues[idx].startMs || t >= cues[idx].endMs) {
                 idx = cues.findIndex(c => t >= c.startMs && t < c.endMs)
@@ -211,7 +203,7 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
         setActiveIndex(index)
     }
 
-    const getAttemptsCount = (index: number) => items.find(i => i.cueIndex === index)?.attempts.length || 0
+    const getReadingsCount = (index: number) => practices.find(i => i.sentenceIndex === index)?.readings.length || 0
 
     const stopRecordingAndUpload = async (index: number) => {
         const mr = mediaRecorderRef.current
@@ -222,26 +214,25 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                     const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
                     chunksRef.current = []
                     mediaRecorderRef.current = null
-                    // upload
                     if (!selectedSourceId) return resolve()
+                    // upload to new endpoint with materialId
                     const form = new FormData()
                     form.append('file', blob, 'recording.webm')
-                    const upRes = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/upload`, {
-                        method: 'POST',
-                        body: form
-                    })
+                    form.append('materialId', selectedSourceId)
+                    const upRes = await fetch(`/api/uploads/audio`, { method: 'POST', body: form })
                     if (!upRes.ok) throw new Error('上传失败')
                     const upData = await upRes.json()
-                    const audioPath: string | undefined = upData.file
-                    const itRes = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/items`, {
+                    const audioUrl: string | undefined = upData?.data?.fileUrl
+                    // create practice reading
+                    await fetch(`/api/practices`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ cueIndex: index, attempt: { audioPath } })
+                        body: JSON.stringify({ materialId: selectedSourceId, sentenceIndex: index, audioUrl })
                     })
-                    if (!itRes.ok) throw new Error('保存记录失败')
-                    const refreshed = await fetch(`/api/shadow/${encodeURIComponent(selectedSourceId)}/items`)
+                    // refresh practices
+                    const refreshed = await fetch(`/api/practices?materialId=${encodeURIComponent(selectedSourceId)}`)
                     const data = await refreshed.json()
-                    setItems(Array.isArray(data.items) ? data.items : [])
+                    setPractices(Array.isArray(data.items) ? data.items : [])
                 } catch (e) {
                     console.error(e)
                     alert(e instanceof Error ? e.message : '录音上传失败')
@@ -260,23 +251,18 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
 
     const handleRecordClick = async (index: number) => {
         try {
-            // If recording this index -> stop and upload
             if (recordingIndex === index) {
                 await stopRecordingAndUpload(index)
                 return
             }
-            // If recording another index -> stop that first
             if (recordingIndex !== null) {
                 await stopRecordingAndUpload(recordingIndex)
             }
-            // Start recording new
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
             mediaStreamRef.current = stream
             const mr = new MediaRecorder(stream, { mimeType: 'audio/webm' })
             chunksRef.current = []
-            mr.ondataavailable = (e) => {
-                if (e.data && e.data.size > 0) chunksRef.current.push(e.data)
-            }
+            mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunksRef.current.push(e.data) }
             mr.start()
             mediaRecorderRef.current = mr
             setRecordingIndex(index)
@@ -288,7 +274,6 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
 
     useEffect(() => {
         return () => {
-            // Cleanup on unmount
             if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
                 mediaRecorderRef.current.stop()
             }
@@ -315,26 +300,20 @@ export default function Shadow({ selectedSourceId }: ShadowProps) {
                     </div>
                     <div className="border rounded h-80 overflow-auto" ref={listRef}>
                         {cues.length === 0 && (
-                            <div className="p-3 text-gray-500 text-sm">{loading ? '加载字幕中...' : '未找到字幕'}</div>
+                            <div className="p-3 text-gray-500 text-sm">{loading ? '加载文本中...' : '未找到文本'}</div>
                         )}
                         <div>
                             {cues.map((c, i) => (
                                 <div key={c.id} data-cue={i} className={`px-3 py-2 border-b ${i === activeIndex ? 'bg-blue-50' : ''}`}>
-                                    <button
-                                        onClick={() => handleClickCue(i)}
-                                        className="w-full text-left hover:bg-gray-50 rounded"
-                                    >
+                                    <button onClick={() => handleClickCue(i)} className="w-full text-left hover:bg-gray-50 rounded">
                                         <div className="text-xs text-gray-500">{formatTime(c.startMs)} — {formatTime(c.endMs)}</div>
                                         <div className="whitespace-pre-wrap">{c.text}</div>
                                     </button>
                                     <div className="mt-2 flex items-center gap-2">
-                                        <button
-                                            onClick={() => handleRecordClick(i)}
-                                            className={`px-2 py-1 text-xs rounded ${recordingIndex === i ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'}`}
-                                        >
+                                        <button onClick={() => handleRecordClick(i)} className={`px-2 py-1 text-xs rounded ${recordingIndex === i ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'}`}>
                                             {recordingIndex === i ? '停止并上传' : '开始录音并上传'}
                                         </button>
-                                        <span className="ml-auto text-xs text-gray-500">已跟读 {getAttemptsCount(i)} 次</span>
+                                        <span className="ml-auto text-xs text-gray-500">已跟读 {getReadingsCount(i)} 次</span>
                                     </div>
                                 </div>
                             ))}
