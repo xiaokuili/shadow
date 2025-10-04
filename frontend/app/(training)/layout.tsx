@@ -38,13 +38,13 @@ export default function TrainingLayout({ children }: TrainingLayoutProps) {
                     {/* 训练模式导航 */}
                     <div className="flex space-x-1 mt-6">
                         <Badge variant="default" className="px-4 py-2">
-                            独立训练
+                            single
                         </Badge>
                         <Badge variant="outline" className="px-4 py-2">
-                            转场训练
+                            sequence
                         </Badge>
                         <Badge variant="outline" className="px-4 py-2">
-                            应用训练
+                        context
                         </Badge>
                     </div>
                 </div>

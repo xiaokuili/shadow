@@ -76,7 +76,7 @@ frontend/
 │   │   └── index.ts                        # 共享组件统一导出
 │   │
 │   ├── training/                           # 训练模块组件 (包含所有训练模式，如独立训练、对比训练等)
-│   │   ├── isolated/                       # 独立训练组件 (Focus: 一次只训练一个元音，实现舌位定点)
+│   │   ├── single/                       # 独立训练组件 (Focus: 一次只训练一个元音，实现舌位定点)
 │   │   │                                   # Layout: 
 │   │   │                                   #  ┌─────────────────────────────────────────────┐
 │   │   │                                   #  │ VowelStats (训练统计)                      │
@@ -107,14 +107,14 @@ frontend/
 │   │   │   ├── VowelStats.tsx              # 训练统计组件 (显示用户在单个元音上的累计表现：平均精准度、历史趋势、成功次数)
 │   │   │   └── index.ts                    # 统一导出 (将此目录下所有组件统一导出，方便外部模块调用)
 │   │   │
-│   │   ├── transition/                     # 转场训练组件
+│   │   ├── sequences/                     # 转场训练组件
 │   │   │   ├── TransitionPatternList.tsx   # 转场模式列表
 │   │   │   ├── TransitionGuide.tsx         # 转场引导组件
 │   │   │   ├── TransitionStats.tsx         # 转场统计组件
 │   │   │   ├── TransitionCanvas.tsx        # 转场训练画布
 │   │   │   └── index.ts                    # 统一导出
 │   │   │
-│   │   ├── application/                    # 应用训练组件
+│   │   ├── context/                    # 应用训练组件
 │   │   │   ├── WordSentenceList.tsx        # 单词/句子列表
 │   │   │   ├── WordInfoPanel.tsx           # 单词信息面板
 │   │   │   ├── ApplicationStats.tsx        # 应用统计组件
