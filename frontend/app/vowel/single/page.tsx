@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { VowelStats, VowelList, VowelGuide, VowelFeedback } from "@/components/training/single";
+import { VowelStats, VowelList, VowelGuide, VowelFeedback } from "@/components/vowel/single";
 
 export default function IsolatedTrainingPage() {
     const [selectedVowel, setSelectedVowel] = useState<string>('');
+
 
     const handleVowelSelect = (vowelId: string) => {
         setSelectedVowel(vowelId);
