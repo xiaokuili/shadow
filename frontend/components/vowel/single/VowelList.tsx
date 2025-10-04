@@ -5,7 +5,7 @@
 
 import { useState } from 'react';
 import { cn } from "@/lib/utils";
-import { vowels } from './vowel';
+import { vowels } from './types';
 
 export interface VowelListProps {
     selectedVowel?: string;
@@ -53,7 +53,7 @@ export function VowelList({ selectedVowel, onSelectVowel }: VowelListProps = {})
                                 animationDelay: `${index * 50}ms`,
                                 animation: 'breatheIn 0.6s ease-out forwards'
                             }}
-                            
+
                         >
                             {/* 呼吸动画效果 */}
                             <div className={cn(

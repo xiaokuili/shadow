@@ -1,4 +1,4 @@
-// 按照用户提供的顺序定义的元音数据
+// 元音数据类型定义
 
 export interface VowelData {
     id: string;
@@ -17,6 +17,30 @@ export interface VowelData {
     chineseHint: string;
     // 发音技巧
     pronunciationTips: string[];
+}
+
+// 用户录音分析结果
+export interface UserRecordingAnalysis {
+    f1: number;           // 用户录音的F1值 (Hz)
+    f2: number;           // 用户录音的F2值 (Hz)
+    confidence: number;   // 分析置信度 0-1
+    timestamp: number;    // 录音时间戳
+    duration: number;     // 录音时长 (ms)
+}
+
+// 发音质量评估
+export interface PronunciationQuality {
+    f1Accuracy: number;   // F1准确度 0-1
+    f2Accuracy: number;   // F2准确度 0-1
+    overallScore: number; // 总体评分 0-100
+    feedback: string;     // 反馈建议
+}
+
+// 完整的分析结果
+export interface AnalysisResult {
+    analysis: UserRecordingAnalysis;
+    quality: PronunciationQuality;
+    targetVowel?: VowelData;
 }
 
 export const vowels: VowelData[] = [

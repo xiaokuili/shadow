@@ -3,7 +3,7 @@
 
 'use client';
 
-import { VowelData, vowels } from '../vowel';
+import { VowelData, vowels } from '../types';
 import VowelChart from './VowelChart';
 
 interface VowelGuideProps {
