@@ -5,26 +5,14 @@
 
 import { useState } from 'react';
 import { cn } from "@/lib/utils";
+import { vowels } from './vowel';
 
 export interface VowelListProps {
     selectedVowel?: string;
     onSelectVowel?: (vowel: string) => void;
 }
 
-// 按照用户提供的顺序定义的元音数据
-const vowels = [
-    { id: 'iː', symbol: '/iː/', name: '长衣音', description: '舌尖抵下齿，舌前半部高抬' },
-    { id: 'ɪ', symbol: '/ɪ/', name: '短衣音', description: '舌位稍低，嘴唇稍松' },
-    { id: 'ʊ', symbol: '/ʊ/', name: '短屋音', description: '嘴唇轻轻收缩，舌位稍高' },
-    { id: 'e', symbol: '/e/', name: '字母A音', description: '嘴角向两边舒展，舌前半部微抬' },
-    { id: 'ɝ', symbol: '/ɝ/', name: 'R音化元音', description: '舌根向上卷曲接近硬腭' },
-    { id: 'ə', symbol: '/ə/', name: 'Schwa音', description: '口中性元音，舌位最放松' },
-    { id: 'ʌ', symbol: '/ʌ/', name: '开口短A音', description: '口型较开，舌位低' },
-    { id: 'ɔː', symbol: '/ɔː/', name: '长O音', description: '嘴唇圆润收缩，舌位更低' },
-    { id: 'æ', symbol: '/æ/', name: '美式短A音', description: '口型大开，舌位很低' },
-    { id: 'ɑː', symbol: '/ɑː/', name: '长A音', description: '口型最大张开，舌位最低' },
-    { id: 'ɒ', symbol: '/ɒ/', name: '英式短O音', description: '嘴唇明显成圆形，舌位很低' },
-];
+
 
 export function VowelList({ selectedVowel, onSelectVowel }: VowelListProps = {}) {
     const [localSelectedVowel, setLocalSelectedVowel] = useState<string>(selectedVowel || '');
@@ -65,6 +53,7 @@ export function VowelList({ selectedVowel, onSelectVowel }: VowelListProps = {})
                                 animationDelay: `${index * 50}ms`,
                                 animation: 'breatheIn 0.6s ease-out forwards'
                             }}
+                            
                         >
                             {/* 呼吸动画效果 */}
                             <div className={cn(
