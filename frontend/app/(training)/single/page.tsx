@@ -35,7 +35,7 @@ export default function IsolatedTrainingPage() {
             />
 
             {/* 3. 元音指导信息 */}
-            <VowelGuide />
+            <VowelGuide selectedVowelId={selectedVowel} />
 
             {/* 4. 发音反馈结果 */}
             <VowelFeedback />
