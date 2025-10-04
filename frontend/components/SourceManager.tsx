@@ -9,12 +9,12 @@ interface MaterialItem {
     transcriptFiles?: string[]
 }
 
-interface SourceManagerProps {
+interface MaterialManagerProps {
     selectedId?: string | null
     onSelect?: (id: string | null, item?: MaterialItem) => void
 }
 
-export default function SourceManager({ selectedId = null, onSelect }: SourceManagerProps) {
+export default function MaterialManager({ selectedId = null, onSelect }: MaterialManagerProps) {
     const [items, setItems] = useState<MaterialItem[]>([])
     const [loading, setLoading] = useState<boolean>(false)
     const [error, setError] = useState<string | null>(null)

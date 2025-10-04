@@ -17,7 +17,7 @@ interface VideoSource {
     };
 }
 
-export default function ImportSource() {
+export default function LoadVedio() {
     const [url, setUrl] = useState('');
     const [sources, setSources] = useState<VideoSource[]>([]);
     const [error, setError] = useState<string | null>(null);

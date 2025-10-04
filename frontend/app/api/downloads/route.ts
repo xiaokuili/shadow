@@ -3,6 +3,8 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
+import { db } from '@/db';
+import { materials as materialsTable } from '@/db/schema';
 
 const execAsync = promisify(exec);
 
@@ -167,6 +169,28 @@ export async function POST(req: Request) {
                 if (processExitCode !== 0) {
                     throw new Error('视频下载失败');
                 }
+            }
+
+            // Persist to DB (upsert)
+            try {
+                const id = path.basename(videoDir);
+                const now = Date.now();
+                const transcriptFilesJson = JSON.stringify(subtitleFiles);
+                // simple UPSERT by delete+insert (libsql sqlite without ON CONFLICT configured here)
+                await db.delete(materialsTable).where((materialsTable as any).id.eq(id)).catch(() => { });
+                await db.insert(materialsTable).values({
+                    id,
+                    title: null,
+                    type: id.split('_')[0] as any,
+                    lang: 'en',
+                    directory: path.relative(process.cwd(), videoDir),
+                    videoFile: videoFile || null,
+                    transcriptFiles: transcriptFilesJson,
+                    createdAt: now,
+                    updatedAt: now,
+                });
+            } catch (e) {
+                console.error('Persist material failed:', e);
             }
 
             return NextResponse.json({
