@@ -36,13 +36,6 @@ export interface PronunciationQuality {
     feedback: string;     // 反馈建议
 }
 
-// 完整的分析结果
-export interface AnalysisResult {
-    analysis: UserRecordingAnalysis;
-    quality: PronunciationQuality;
-    targetVowel?: VowelData;
-}
-
 export const vowels: VowelData[] = [
     {
         id: 'iː',
