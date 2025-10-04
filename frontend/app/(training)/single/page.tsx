@@ -1,6 +1,16 @@
-import { VowelStats, VowelList, VowelGuide, VowelFeedback } from "@/components/training/isolated";
+'use client';
+
+import { useState } from 'react';
+import { VowelStats, VowelList, VowelGuide, VowelFeedback } from "@/components/training/single";
 
 export default function IsolatedTrainingPage() {
+    const [selectedVowel, setSelectedVowel] = useState<string>('');
+
+    const handleVowelSelect = (vowelId: string) => {
+        setSelectedVowel(vowelId);
+        console.log('选中元音:', vowelId);
+    };
+
     return (
         <div className="space-y-6">
             {/* 页面标题和预计时间 */}
@@ -19,7 +29,10 @@ export default function IsolatedTrainingPage() {
             <VowelStats />
 
             {/* 2. 元音选择列表 */}
-            <VowelList />
+            <VowelList
+                selectedVowel={selectedVowel}
+                onSelectVowel={handleVowelSelect}
+            />
 
             {/* 3. 元音指导信息 */}
             <VowelGuide />
