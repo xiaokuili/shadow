@@ -8,7 +8,7 @@ import logging
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-@router.post("/audio/f1-f2", response_model=StandardResponse[AudioF1F2Response])
+@router.post("/f1-f2", response_model=StandardResponse[AudioF1F2Response])
 async def convert_audio_to_f1_f2(audio_file: UploadFile = File(...)):
     """
     将音频文件转换为F1和F2频率数据
@@ -46,7 +46,7 @@ async def convert_audio_to_f1_f2(audio_file: UploadFile = File(...)):
             succeed=False
         )
 
-@router.post("/audio/waveform", response_model=StandardResponse[AudioWaveformResponse])
+@router.post("/waveform", response_model=StandardResponse[AudioWaveformResponse])
 async def convert_audio_to_waveform(audio_file: UploadFile = File(...)):
     """
     将音频文件转换为波形数据
