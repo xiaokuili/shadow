@@ -2,10 +2,17 @@
 
 import { useState } from 'react';
 import { VowelStats, VowelList, VowelGuide, VowelFeedback } from "@/components/vowel/single";
-import SpeakingSubmit, { AnalysisResult, AnalysisFunction } from "@/components/shared/SpeakingSubmit";
-import { audioApi } from "@/lib/api";
+import SpeakingSubmit from "@/components/shared/SpeakingSubmit";
+import { analyzeAudio } from "@/services/audio-analysis";
 
 export default function IsolatedTrainingPage() {
+    // 分析结果类型定义
+    type AnalysisResult = {
+        f1f2?: any;
+        waveform?: any;
+        [key: string]: any;
+    };
+
     const [selectedVowel, setSelectedVowel] = useState<string>('');
     const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
 
@@ -14,25 +21,18 @@ export default function IsolatedTrainingPage() {
         console.log('选中元音:', vowelId);
     };
 
-    // 音频分析函数
-    const analyzeAudio: AnalysisFunction = async (audioFile: File) => {
-        const result = await audioApi.analyzeAudio(audioFile);
-
-        // 检查结果
-        if (result.f1f2.succeed && result.waveform.succeed) {
-            const analysisData = {
-                f1f2: result.f1f2.data || undefined,
-                waveform: result.waveform.data || undefined
-            };
+    // 音频分析回调函数
+    const handleAnalysisComplete = async (audioFile: any) => {
+        try {
+            const result = await analyzeAudio.default(audioFile.blob);
 
             // 更新状态
-            setAnalysisResult(analysisData);
+            setAnalysisResult(result);
 
-            return analysisData;
-        } else {
-            // 处理API错误
-            const errorMsg = result.f1f2.msg || result.waveform.msg || '分析失败';
-            throw new Error(errorMsg);
+            return result;
+        } catch (error) {
+            console.error('音频分析失败:', error);
+            throw error;
         }
     };
 
@@ -68,7 +68,7 @@ export default function IsolatedTrainingPage() {
 
             {/* 5. 录音练习组件 */}
             <SpeakingSubmit
-                onSubmit={analyzeAudio}
+                onAnalysisComplete={handleAnalysisComplete}
             />
 
             {/* 6. 分析结果展示 */}
@@ -90,7 +90,7 @@ export default function IsolatedTrainingPage() {
                                     <div className="mt-2">
                                         <p className="text-sm text-gray-600 mb-1">前5个频率点:</p>
                                         <div className="text-xs space-y-1">
-                                            {analysisResult.f1f2.frequencies.slice(0, 5).map((point, index) => (
+                                            {analysisResult.f1f2.frequencies.slice(0, 5).map((point: any, index: number) => (
                                                 <div key={index} className="flex justify-between">
                                                     <span>时间: {point.timestamp.toFixed(3)}s</span>
                                                     <span>F1: {point.f1.toFixed(1)}Hz</span>
@@ -118,7 +118,7 @@ export default function IsolatedTrainingPage() {
                                     <div className="mt-2">
                                         <p className="text-sm text-gray-600 mb-1">前5个波形点:</p>
                                         <div className="text-xs space-y-1">
-                                            {analysisResult.waveform.waveform.slice(0, 5).map((point, index) => (
+                                            {analysisResult.waveform.waveform.slice(0, 5).map((point: any, index: number) => (
                                                 <div key={index} className="flex justify-between">
                                                     <span>时间: {point.timestamp.toFixed(3)}s</span>
                                                     <span>振幅: {point.amplitude.toFixed(4)}</span>

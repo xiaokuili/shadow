@@ -4,6 +4,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { getAudioManager, AudioManagerCallbacks, AudioFile } from '@/services/audio-manager';
 
 // 通用反馈类型定义
 export interface AudioFeedback<T = any> {
@@ -14,25 +15,80 @@ export interface AudioFeedback<T = any> {
 }
 
 interface SpeakingSubmitProps<T = any> {
-    onAnalysisComplete?: () => void;
+    onAnalysisComplete?: (audioFile: AudioFile) => void;
     onSetFeedback?: (feedback: AudioFeedback<T>) => void;
+    materialId?: string;
 }
 
 export default function SpeakingSubmit<T = any>({
     onAnalysisComplete,
-    onSetFeedback
+    onSetFeedback,
+    materialId
 }: SpeakingSubmitProps<T>) {
     const [isRecording, setIsRecording] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [hasRecording, setHasRecording] = useState(false);
     const [recordingDuration, setRecordingDuration] = useState(0);
-    const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-    const [audioUrl, setAudioUrl] = useState<any>(null);
+    const [currentAudioFile, setCurrentAudioFile] = useState<AudioFile | null>(null);
+    const [isUploading, setIsUploading] = useState(false);
 
-    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-    const streamRef = useRef<MediaStream | null>(null);
+    const audioManagerRef = useRef(getAudioManager());
     const durationIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+    // 设置音频管理器回调
+    useEffect(() => {
+        const callbacks: AudioManagerCallbacks = {
+            onRecordingStart: () => {
+                setIsRecording(true);
+                setRecordingDuration(0);
+                onSetFeedback?.({
+                    type: 'recording',
+                    message: '开始录音',
+                    timestamp: Date.now()
+                });
+            },
+            onRecordingStop: (audioFile) => {
+                setIsRecording(false);
+                setHasRecording(true);
+                setCurrentAudioFile(audioFile);
+                onSetFeedback?.({
+                    type: 'recording',
+                    message: '录音完成',
+                    data: audioFile as T,
+                    timestamp: Date.now()
+                });
+            },
+            onUploadStart: () => {
+                setIsUploading(true);
+            },
+            onUploadComplete: (audioFile) => {
+                setIsUploading(false);
+                onSetFeedback?.({
+                    type: 'success',
+                    message: '上传成功',
+                    data: audioFile as T,
+                    timestamp: Date.now()
+                });
+                onAnalysisComplete?.(audioFile);
+            },
+            onUploadError: (error) => {
+                setIsUploading(false);
+                onSetFeedback?.({
+                    type: 'error',
+                    message: `上传失败: ${error.message}`,
+                    timestamp: Date.now()
+                });
+            },
+            onPlayStart: () => {
+                setIsPlaying(true);
+            },
+            onPlayStop: () => {
+                setIsPlaying(false);
+            }
+        };
+
+        audioManagerRef.current.setCallbacks(callbacks);
+    }, [onSetFeedback, onAnalysisComplete]);
 
     // 录音时长计时器
     useEffect(() => {
@@ -58,127 +114,90 @@ export default function SpeakingSubmit<T = any>({
     // 清理函数
     useEffect(() => {
         return () => {
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(track => track.stop());
-            }
-            if (audioUrl) {
-                URL.revokeObjectURL(audioUrl);
-            }
+            audioManagerRef.current.stopAudio();
         };
     }, []);
 
     // 开始录音
     const startRecording = async () => {
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: {
-                    echoCancellation: true,
-                    noiseSuppression: true,
-                    sampleRate: 44100
-                }
-            });
-
-            streamRef.current = stream;
-            const mediaRecorder = new MediaRecorder(stream, {
+            await audioManagerRef.current.startRecording({
+                sampleRate: 44100,
+                echoCancellation: true,
+                noiseSuppression: true,
                 mimeType: 'audio/webm'
             });
-
-            mediaRecorderRef.current = mediaRecorder;
-
-            const chunks: BlobPart[] = [];
-
-            mediaRecorder.ondataavailable = (event) => {
-                chunks.push(event.data);
-            };
-
-            mediaRecorder.onstop = () => {
-                const blob = new Blob(chunks, { type: 'audio/webm' });
-                setAudioBlob(blob);
-                setHasRecording(true);
-
-                // 创建音频URL用于播放
-                const url = URL.createObjectURL(blob);
-                setAudioUrl(url);
-
-                // 发送feedback
-                if (onSetFeedback) {
-                    onSetFeedback({
-                        type: 'recording',
-                        message: '录音完成',
-                        data: blob,
-                        timestamp: Date.now()
-                    } as AudioFeedback);
-                }
-            };
-
-            mediaRecorder.start();
-            setIsRecording(true);
-            setRecordingDuration(0);
-
-            // 发送feedback
-            if (onSetFeedback) {
-                onSetFeedback({
-                    type: 'recording',
-                    message: '开始录音',
-                    timestamp: Date.now()
-                } as AudioFeedback);
-            }
-
         } catch (error) {
             console.error('录音失败:', error);
-            if (onSetFeedback) {
-                onSetFeedback({
-                    type: 'error',
-                    message: '录音失败，请检查麦克风权限',
-                    timestamp: Date.now()
-                } as AudioFeedback);
-            }
+            onSetFeedback?.({
+                type: 'error',
+                message: `录音失败: ${error instanceof Error ? error.message : '未知错误'}`,
+                timestamp: Date.now()
+            });
         }
     };
 
     // 停止录音
     const stopRecording = () => {
-        if (mediaRecorderRef.current && isRecording) {
-            mediaRecorderRef.current.stop();
-            setIsRecording(false);
-
-            // 停止所有轨道
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(track => track.stop());
-            }
+        const audioFile = audioManagerRef.current.stopRecording();
+        if (audioFile) {
+            setCurrentAudioFile(audioFile);
         }
     };
 
     // 播放录音
-    const playRecording = () => {
-        if (audioUrl) {
-            if (audioRef.current) {
-                audioRef.current.play();
-                setIsPlaying(true);
-            }
+    const playRecording = async () => {
+        if (!currentAudioFile) return;
+
+        try {
+            await audioManagerRef.current.playAudio(currentAudioFile);
+        } catch (error) {
+            console.error('播放失败:', error);
+            onSetFeedback?.({
+                type: 'error',
+                message: `播放失败: ${error instanceof Error ? error.message : '未知错误'}`,
+                timestamp: Date.now()
+            });
         }
     };
 
     // 停止播放
     const stopPlayback = () => {
-        if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current.currentTime = 0;
-            setIsPlaying(false);
+        audioManagerRef.current.stopAudio();
+    };
+
+    // 暂停播放
+    const pausePlaying = () => {
+        audioManagerRef.current.pauseAudio();
+    };
+
+    // 恢复播放
+    const resumePlaying = () => {
+        audioManagerRef.current.resumeAudio();
+    };
+
+    // 上传并分析
+    const uploadAndAnalyze = async () => {
+        if (!currentAudioFile) return;
+
+        try {
+            await audioManagerRef.current.uploadAudio(currentAudioFile, {
+                materialId,
+                onProgress: (progress) => {
+                    console.log(`上传进度: ${progress}%`);
+                }
+            });
+        } catch (error) {
+            console.error('上传失败:', error);
         }
     };
 
     // 重置录音
     const resetRecording = () => {
-        stopRecording();
-        stopPlayback();
+        audioManagerRef.current.stopAudio();
         setHasRecording(false);
+        setCurrentAudioFile(null);
         setRecordingDuration(0);
-        setAudioBlob(null);
-        if (audioUrl) {
-            URL.revokeObjectURL(audioUrl);
-            setAudioUrl(null);
-        }
     };
 
     // 格式化时间显示
@@ -218,54 +237,34 @@ export default function SpeakingSubmit<T = any>({
                     <>
                         <button
                             onClick={isPlaying ? stopPlayback : playRecording}
-                            disabled={!hasRecording}
+                            disabled={!hasRecording || isUploading}
                             className={`px-4 py-2 rounded-lg font-medium transition-colors ${isPlaying
                                 ? 'bg-red-500 text-white hover:bg-red-600'
                                 : 'bg-green-500 text-white hover:bg-green-600'
-                                }`}
+                                } disabled:bg-gray-300 disabled:cursor-not-allowed`}
                         >
                             {isPlaying ? '停止播放' : '播放'}
                         </button>
 
                         <button
                             onClick={resetRecording}
-                            className="px-4 py-2 rounded-lg font-medium bg-gray-500 text-white hover:bg-gray-600 transition-colors"
+                            disabled={isUploading}
+                            className="px-4 py-2 rounded-lg font-medium bg-gray-500 text-white hover:bg-gray-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
                         >
                             重新录音
                         </button>
 
                         <button
-                            onClick={() => {
-                                if (onAnalysisComplete) {
-                                    onAnalysisComplete();
-                                }
-                                // 这里可以添加分析逻辑
-                                if (onSetFeedback) {
-                                    onSetFeedback({
-                                        type: 'analysis',
-                                        message: '录音分析完成（模拟）',
-                                        data: audioBlob,
-                                        timestamp: Date.now()
-                                    } as AudioFeedback);
-                                }
-                            }}
-                            className="px-4 py-2 rounded-lg font-medium bg-purple-500 text-white hover:bg-purple-600 transition-colors"
+                            onClick={uploadAndAnalyze}
+                            disabled={!hasRecording || isUploading}
+                            className="px-4 py-2 rounded-lg font-medium bg-purple-500 text-white hover:bg-purple-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
                         >
-                            分析录音
+                            {isUploading ? '上传中...' : '上传并分析'}
                         </button>
                     </>
                 )}
             </div>
 
-            {/* 隐藏的音频元素 */}
-            {audioUrl && (
-                <audio
-                    ref={audioRef}
-                    src={audioUrl}
-                    onEnded={() => setIsPlaying(false)}
-                    style={{ display: 'none' }}
-                />
-            )}
         </div>
     );
 }

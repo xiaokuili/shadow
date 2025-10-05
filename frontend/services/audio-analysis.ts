@@ -1,7 +1,13 @@
 // 示例：不同的分析模式
 
-import { AnalysisFunction } from "@/components/shared/SpeakingSubmit";
-import { audioApi } from "@/lib/api";
+import { audioApi } from "@/services/fetch-api";
+
+// 分析函数类型定义
+export type AnalysisFunction = (audioFile: File) => Promise<{
+    f1f2?: any;
+    waveform?: any;
+    [key: string]: any;
+}>;
 
 // 1. 默认分析模式（F1F2 + 波形）
 export const defaultAnalysis: AnalysisFunction = async (audioFile: File) => {
@@ -75,8 +81,30 @@ function calculateCustomMetric(f1f2Data: any) {
     };
 }
 
+// 统一的音频分析入口 - 外部调用的唯一接口
+export const analyzeAudio = {
+    // 默认分析（推荐使用）
+    default: defaultAnalysis,
+
+    // 仅F1F2分析
+    f1f2Only: f1f2OnlyAnalysis,
+
+    // 仅波形分析
+    waveformOnly: waveformOnlyAnalysis,
+
+    // 自定义分析
+    custom: customAnalysis
+};
+
 // 使用示例：
+// import { analyzeAudio } from "@/lib/analysis-modes";
+// 
+// // 在组件中使用
+// const result = await analyzeAudio.default(audioFile);
+// const f1f2Result = await analyzeAudio.f1f2Only(audioFile);
+//
+// // 或者直接使用分析函数
 // <SpeakingSubmit 
 //     onSubmit={handleSubmit} 
-//     onAnalyze={f1f2OnlyAnalysis}  // 使用不同的分析模式
+//     onAnalyze={analyzeAudio.f1f2Only}  // 使用不同的分析模式
 // />

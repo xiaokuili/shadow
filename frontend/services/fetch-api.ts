@@ -77,8 +77,8 @@ async function apiRequest<T>(
     }
 }
 
-// 音频分析API
-export const audioApi = {
+// 音频分析API - 内部使用，不对外暴露
+const audioApi = {
     // 获取F1F2频率数据
     async getF1F2Data(audioFile: File): Promise<StandardResponse<AudioF1F2Response>> {
         const formData = new FormData();
@@ -111,3 +111,6 @@ export const audioApi = {
         };
     }
 };
+
+// 内部导出，仅供 analysis-modes.ts 使用
+export { audioApi };
