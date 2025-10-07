@@ -129,7 +129,3 @@ export const audioAnalysisCache = sqliteTable("audio_analysis_cache", {
     expiresAt: integer().notNull(), // 缓存过期时间
 });
 
-// 注意：删除了以下冗余表：
-// - trainingStatistics: 可以从其他表计算得出
-// - systemConfig: 系统配置放在代码中即可
-// - trainingFeedback: 功能不明确，暂时不需要
