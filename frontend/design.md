@@ -32,3 +32,8 @@
 ## 数据定义
 - lib/types: 定义业务类型字段
 
+
+## core
+- lib/core/play-phoneme.ts 实现音标播放
+    - 输入：url
+    - 输出：播放音频
