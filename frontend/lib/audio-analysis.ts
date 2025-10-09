@@ -1,6 +1,6 @@
 // 示例：不同的分析模式
 
-import { audioApi } from "@/services/fetch-api";
+import { audioApi } from "@/lib/backend/backend-api";
 
 // 分析函数类型定义
 export type AnalysisFunction = (audioFile: File) => Promise<{

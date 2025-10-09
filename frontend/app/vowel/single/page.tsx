@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { VowelStats, VowelList, VowelGuide, VowelFeedback } from "@/components/vowel/single";
 import SpeakingSubmit from "@/components/shared/SpeakingSubmit";
-import { analyzeAudio } from "@/services/audio-analysis";
+import { analyzeAudio } from "@/lib/audio-analysis";
 
 export default function IsolatedTrainingPage() {
     // 分析结果类型定义

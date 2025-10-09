@@ -4,7 +4,8 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { getAudioManager, AudioManagerCallbacks, AudioFile } from '@/services/audio-manager';
+import { getAudioOperations, AudioOperationsCallbacks } from '@/lib/audio-operations';
+import { AudioFile, getAudioStorage } from '@/lib/audio-storage';
 
 // 通用反馈类型定义
 export interface AudioFeedback<T = any> {
@@ -32,12 +33,13 @@ export default function SpeakingSubmit<T = any>({
     const [currentAudioFile, setCurrentAudioFile] = useState<AudioFile | null>(null);
     const [isUploading, setIsUploading] = useState(false);
 
-    const audioManagerRef = useRef(getAudioManager());
+    const audioManagerRef = useRef(getAudioOperations());
+    const audioStorageRef = useRef(getAudioStorage());
     const durationIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
     // 设置音频管理器回调
     useEffect(() => {
-        const callbacks: AudioManagerCallbacks = {
+        const callbacks: AudioOperationsCallbacks = {
             onRecordingStart: () => {
                 setIsRecording(true);
                 setRecordingDuration(0);
@@ -47,7 +49,7 @@ export default function SpeakingSubmit<T = any>({
                     timestamp: Date.now()
                 });
             },
-            onRecordingStop: (audioFile) => {
+            onRecordingStop: (audioFile: AudioFile) => {
                 setIsRecording(false);
                 setHasRecording(true);
                 setCurrentAudioFile(audioFile);
@@ -58,32 +60,19 @@ export default function SpeakingSubmit<T = any>({
                     timestamp: Date.now()
                 });
             },
-            onUploadStart: () => {
-                setIsUploading(true);
-            },
-            onUploadComplete: (audioFile) => {
-                setIsUploading(false);
+            onPlayStart: (audioFile: AudioFile) => {
                 onSetFeedback?.({
-                    type: 'success',
-                    message: '上传成功',
-                    data: audioFile as T,
-                    timestamp: Date.now()
-                });
-                onAnalysisComplete?.(audioFile);
-            },
-            onUploadError: (error) => {
-                setIsUploading(false);
-                onSetFeedback?.({
-                    type: 'error',
-                    message: `上传失败: ${error.message}`,
+                    type: 'recording',
+                    message: '开始播放',
                     timestamp: Date.now()
                 });
             },
-            onPlayStart: () => {
-                setIsPlaying(true);
-            },
-            onPlayStop: () => {
-                setIsPlaying(false);
+            onPlayStop: (audioFile: AudioFile) => {
+                onSetFeedback?.({
+                    type: 'recording',
+                    message: '播放结束',
+                    timestamp: Date.now()
+                });
             }
         };
 
@@ -139,10 +128,8 @@ export default function SpeakingSubmit<T = any>({
 
     // 停止录音
     const stopRecording = () => {
-        const audioFile = audioManagerRef.current.stopRecording();
-        if (audioFile) {
-            setCurrentAudioFile(audioFile);
-        }
+        audioManagerRef.current.stopRecording();
+        // 音频文件会在 onRecordingStop 回调中设置
     };
 
     // 播放录音
@@ -181,14 +168,29 @@ export default function SpeakingSubmit<T = any>({
         if (!currentAudioFile) return;
 
         try {
-            await audioManagerRef.current.uploadAudio(currentAudioFile, {
+            setIsUploading(true);
+            const fileUrl = await audioStorageRef.current.uploadAudio(currentAudioFile, {
                 materialId,
-                onProgress: (progress) => {
+                onProgress: (progress: number) => {
                     console.log(`上传进度: ${progress}%`);
                 }
             });
-        } catch (error) {
-            console.error('上传失败:', error);
+
+            setIsUploading(false);
+            onSetFeedback?.({
+                type: 'success',
+                message: '上传成功',
+                data: currentAudioFile as T,
+                timestamp: Date.now()
+            });
+            onAnalysisComplete?.(currentAudioFile);
+        } catch (error: any) {
+            setIsUploading(false);
+            onSetFeedback?.({
+                type: 'error',
+                message: `上传失败: ${error.message}`,
+                timestamp: Date.now()
+            });
         }
     };
 
