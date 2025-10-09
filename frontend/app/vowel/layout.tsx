@@ -1,6 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 
 interface TrainingLayoutProps {
     children: React.ReactNode;
@@ -44,7 +42,7 @@ export default function TrainingLayout({ children }: TrainingLayoutProps) {
                             sequence
                         </Badge>
                         <Badge variant="outline" className="px-4 py-2">
-                        context
+                            context
                         </Badge>
                     </div>
                 </div>
