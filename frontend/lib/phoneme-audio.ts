@@ -1,7 +1,8 @@
 // phoneme-audio.ts - 音标发音服务
 // 提供准确的音标发音功能
 
-import { vowels, VowelData } from './types';
+import { VowelData } from './types';
+import { vowels } from './Vowels';
 
 export interface PhonemeAudioService {
     playPhoneme(phoneme: string): Promise<void>;
