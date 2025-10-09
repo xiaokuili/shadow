@@ -5,6 +5,7 @@
 
 import { VowelData, vowels } from '../types';
 import VowelChart from './VowelChart';
+import VowelAudioPlayer from '../VowelAudioPlayer';
 
 interface VowelGuideProps {
     selectedVowelId?: string;
@@ -42,8 +43,11 @@ export default function VowelGuide({ selectedVowelId }: VowelGuideProps) {
                     {/* 顶部信息行 */}
                     <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center space-x-3">
-                            <div className="text-3xl font-bold text-blue-600 bg-blue-50 rounded-md p-2">
-                                {selectedVowel.symbol}
+                            <div className="flex items-center space-x-2">
+                                <div className="text-3xl font-bold text-blue-600 bg-blue-50 rounded-md p-2">
+                                    {selectedVowel.symbol}
+                                </div>
+                                <VowelAudioPlayer vowelId={selectedVowel.id} />
                             </div>
                             <div>
                                 <h3 className="text-lg font-semibold text-gray-900">{selectedVowel.name}</h3>

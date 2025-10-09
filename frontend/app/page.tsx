@@ -10,10 +10,6 @@ export default function Home() {
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
 
   return (
-    <div className="flex flex-col gap-4 max-w-7xl mx-auto mt-10">
-      <LoadVedio />
-      <MaterialManager selectedId={selectedMaterialId} onSelect={(id) => setSelectedMaterialId(id)} />
-      <Shadow selectedSourceId={selectedMaterialId} />
-    </div>
+    <></>
   )
 }
