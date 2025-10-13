@@ -60,7 +60,7 @@ export const vowels: VowelData[] = [
         pronunciationTips: ['舌前部稍低', '嘴角稍上扬', '类似"哎"音'],
         pronunciation: {
             audioUrl: 'https://www.phonetics.ucla.edu/course/chapter1/vowels/audio/e.wav',
-            localAudioPath: '/audio/phonemes/e.mp3',
+            localAudioPath: '/audio/phonemes/e.ogg',
             speechText: 'bet',
             isSupported: true
         }
