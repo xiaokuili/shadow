@@ -66,18 +66,18 @@ export const vowels: VowelData[] = [
         }
     },
     {
-        id: 'ɝ',
-        symbol: '/ɝ/',
-        name: 'R音化元音',
+        id: 'ɜː',
+        symbol: '/ɜː/',
+        name: '长中央元音',
         description: '舌位中中，类似饿（e）',
         tonguePosition: { frontness: 50, height: 40 },
         targetF1: 500, targetF2: 1500,
         chineseHint: '舌位中中，类似饿（e）',
-        pronunciationTips: ['舌中部抬高', '舌尖卷起', '类似"饿"音'],
+        pronunciationTips: ['舌中部抬高', '口腔中性', '类似"饿"音'],
         pronunciation: {
             audioUrl: 'https://www.phonetics.ucla.edu/course/chapter1/vowels/audio/3.wav',
-            localAudioPath: '/audio/phonemes/ɝ.mp3',
-            speechText: 'bird',
+            localAudioPath: '/audio/phonemes/ɜː.mp3',
+            speechText: 'nurse',
             isSupported: true
         }
     },
@@ -85,7 +85,7 @@ export const vowels: VowelData[] = [
         id: 'ə',
         symbol: '/ə/',
         name: 'Schwa音',
-        description: '中央元音，短饿（e），位置如/ɝ/',
+        description: '中央元音，短饿（e），位置如/ɜː/',
         tonguePosition: { frontness: 50, height: 45 },
         targetF1: 500, targetF2: 1500,
         chineseHint: '中央元音，短饿（e）',
